@@ -1,10 +1,18 @@
 import { memo } from 'react';
-import { Paper, Box, Typography, Chip } from '@mui/material';
+import { Paper, Box, Typography, Chip, Checkbox } from '@mui/material';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import { getCategoryDisplay, getLanguageDisplay, getLanguageChipStyle, formatDateLastSung, getMatchingLyricsSnippet } from '../utils/songUtils';
 import HighlightText from './HighlightText';
 
-const SongRow = memo(function SongRow({ song, onClick, highlightQuery = '', serialNumber }) {
+const SongRow = memo(function SongRow({
+    song,
+    onClick,
+    highlightQuery = '',
+    serialNumber,
+    isSelectMode = false,
+    isSelected = false,
+    onToggleSelect
+}) {
     const categoryText = getCategoryDisplay(song.category);
     const languageText = getLanguageDisplay(song.language);
     const langStyle = getLanguageChipStyle(song.language);
@@ -12,14 +20,34 @@ const SongRow = memo(function SongRow({ song, onClick, highlightQuery = '', seri
     const lyricsSnippet = getMatchingLyricsSnippet(song.lyrics, highlightQuery);
 
     return (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 1.5 }, mb: 1.5, width: '100%' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0.75, sm: 1.25 }, mb: 1.5, width: '100%' }}>
+            {/* Selection Checkbox in Select Mode */}
+            {isSelectMode && (
+                <Checkbox
+                    checked={isSelected}
+                    onChange={(e) => {
+                        e.stopPropagation();
+                        if (onToggleSelect) onToggleSelect(song);
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                    sx={{
+                        color: '#64748b',
+                        '&.Mui-checked': {
+                            color: '#38bdf8'
+                        },
+                        p: 0.5,
+                        flexShrink: 0
+                    }}
+                />
+            )}
+
             {serialNumber !== undefined && (
                 <Typography
                     variant="body2"
                     sx={{
-                        minWidth: { xs: '24px', sm: '32px' },
+                        minWidth: { xs: '20px', sm: '28px' },
                         textAlign: 'right',
-                        color: '#64748b',
+                        color: isSelected ? '#38bdf8' : '#64748b',
                         fontWeight: 700,
                         fontSize: { xs: '0.8rem', sm: '0.875rem' },
                         userSelect: 'none',
@@ -32,7 +60,13 @@ const SongRow = memo(function SongRow({ song, onClick, highlightQuery = '', seri
             )}
             <Paper
                 elevation={0}
-                onClick={() => onClick(song)}
+                onClick={() => {
+                    if (isSelectMode && onToggleSelect) {
+                        onToggleSelect(song);
+                    } else {
+                        onClick(song);
+                    }
+                }}
                 sx={{
                     flexGrow: 1,
                     minWidth: 0,
@@ -40,22 +74,24 @@ const SongRow = memo(function SongRow({ song, onClick, highlightQuery = '', seri
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    backgroundColor: '#1e293b',
-                    border: '1px solid rgba(250, 204, 21, 0.35)',
+                    backgroundColor: isSelected ? '#1e293b' : '#1e293b',
+                    border: '1px solid',
+                    borderColor: isSelected ? '#38bdf8' : 'rgba(250, 204, 21, 0.35)',
+                    boxShadow: isSelected ? '0 0 15px -3px rgba(56, 189, 248, 0.25)' : 'none',
                     borderRadius: 3,
                     cursor: 'pointer',
                     transition: 'all 0.15s cubic-bezier(0.4, 0, 0.2, 1)',
                     '&:hover': {
                         backgroundColor: '#334155',
-                        borderColor: 'rgba(250, 204, 21, 0.85)',
+                        borderColor: isSelected ? '#38bdf8' : 'rgba(250, 204, 21, 0.85)',
                         transform: 'translateX(3px)',
-                        boxShadow: '0 4px 20px -2px rgba(250, 204, 21, 0.12)',
+                        boxShadow: isSelected ? '0 0 20px -2px rgba(56, 189, 248, 0.35)' : '0 4px 20px -2px rgba(250, 204, 21, 0.12)',
                         '& .view-lyrics-text': {
-                            color: '#facc15'
+                            color: isSelected ? '#38bdf8' : '#facc15'
                         },
                         '& .arrow-icon': {
                             transform: 'translateX(3px)',
-                            color: '#facc15'
+                            color: isSelected ? '#38bdf8' : '#facc15'
                         }
                     }
                 }}

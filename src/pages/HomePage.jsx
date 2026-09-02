@@ -8,15 +8,20 @@ import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownR
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
+import FileDownloadRoundedIcon from '@mui/icons-material/FileDownloadRounded';
+import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded';
+import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
+import PlaylistPlayRoundedIcon from '@mui/icons-material/PlaylistPlayRounded';
 import { apiClient } from '../apiClient';
 import SongRow from '../components/SongRow';
 import SongRowSkeleton from '../components/SongRowSkeleton';
 import SongModal from '../components/SongModal';
 import AddSongModal from '../components/AddSongModal';
 import BulkImportModal from '../components/BulkImportModal';
+import SetlistModal from '../components/SetlistModal';
 import SearchAndSortBar from '../components/SearchAndSortBar';
 import AppToast from '../components/common/AppToast';
-import { getCategoryDisplay, getLanguageDisplay, extractErrorMessage } from '../utils/songUtils';
+import { getCategoryDisplay, getLanguageDisplay, extractErrorMessage, exportSongsToCSV } from '../utils/songUtils';
 
 export default function HomePage() {
   const location = useLocation();
@@ -37,6 +42,14 @@ export default function HomePage() {
   const [selectedSong, setSelectedSong] = useState(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isBulkImportModalOpen, setIsBulkImportModalOpen] = useState(false);
+
+  // State for Sunday Setlist / Song Selection Mode
+  const [isSelectMode, setIsSelectMode] = useState(false);
+  const [selectedSongs, setSelectedSongs] = useState([]); // List of song objects in selection order
+  const [isSetlistModalOpen, setIsSetlistModalOpen] = useState(false);
+
+  // Set of selected song IDs for O(1) row checkbox lookups
+  const selectedSongNumbers = useMemo(() => new Set(selectedSongs.map(s => s.songNumber)), [selectedSongs]);
 
   // State for Omnibar Agent Execution, Semantic Results & Toast
   const [agentProcessing, setAgentProcessing] = useState(false);
@@ -63,6 +76,18 @@ export default function HomePage() {
 
   const handleAddMenuClose = () => {
     setAddMenuAnchorEl(null);
+  };
+
+  // State for Summary Row Actions Dropdown Menu
+  const [actionsMenuAnchorEl, setActionsMenuAnchorEl] = useState(null);
+  const isActionsMenuOpen = Boolean(actionsMenuAnchorEl);
+
+  const handleOpenActionsMenu = (event) => {
+    setActionsMenuAnchorEl(event.currentTarget);
+  };
+
+  const handleCloseActionsMenu = () => {
+    setActionsMenuAnchorEl(null);
   };
 
   const handleOpenSingleAdd = () => {
@@ -340,6 +365,11 @@ export default function HomePage() {
         a.songNumber.localeCompare(b.songNumber, undefined, { numeric: true })
       );
     });
+    setSelectedSongs(prev =>
+      prev.map(song =>
+        song.songNumber === targetId ? { ...song, ...updatedSong } : song
+      )
+    );
     setSelectedSong(prev => ({ ...prev, ...updatedSong }));
   }, []);
 
@@ -351,6 +381,45 @@ export default function HomePage() {
         (a.songNumber || '').localeCompare(b.songNumber || '', undefined, { numeric: true })
       );
     });
+  }, []);
+
+  const handleExportCSV = useCallback(() => {
+    if (!songs || songs.length === 0) {
+      setToast({ open: true, message: 'No songs available to export.', severity: 'info' });
+      return;
+    }
+    const success = exportSongsToCSV(songs, 'CAG_Songbook_All');
+    if (success) {
+      setToast({
+        open: true,
+        message: `Exported all ${songs.length} songs to CSV!`,
+        severity: 'success'
+      });
+    }
+  }, [songs]);
+
+  // Selection Mode & Setlist Handlers
+  const handleToggleSelectSong = useCallback((song) => {
+    setSelectedSongs(prev => {
+      const exists = prev.some(s => s.songNumber === song.songNumber);
+      if (exists) {
+        return prev.filter(s => s.songNumber !== song.songNumber);
+      } else {
+        return [...prev, song];
+      }
+    });
+  }, []);
+
+  const handleReorderSelectedSongs = useCallback((newOrder) => {
+    setSelectedSongs(newOrder);
+  }, []);
+
+  const handleRemoveSelectedSong = useCallback((songNumber) => {
+    setSelectedSongs(prev => prev.filter(s => s.songNumber !== songNumber));
+  }, []);
+
+  const handleClearSelectedSongs = useCallback(() => {
+    setSelectedSongs([]);
   }, []);
 
   return (
@@ -517,8 +586,113 @@ export default function HomePage() {
             )}
           </Box>
 
-          {/* Right: Page Counter */}
-          <Box sx={{ justifySelf: { xs: 'center', sm: 'end' } }}>
+          {/* Right: Actions Dropdown Menu & Page Counter */}
+          <Box sx={{ justifySelf: { xs: 'center', sm: 'end' }, display: 'flex', alignItems: 'center', gap: 1 }}>
+            {/* Actions Dropdown Button */}
+            <Button
+              size="small"
+              onClick={handleOpenActionsMenu}
+              endIcon={<KeyboardArrowDownRoundedIcon sx={{ fontSize: '15px !important' }} />}
+              sx={{
+                color: isSelectMode ? '#38bdf8' : '#94a3b8',
+                backgroundColor: isSelectMode ? 'rgba(56, 189, 248, 0.15)' : '#1e293b',
+                border: '1px solid',
+                borderColor: isSelectMode ? 'rgba(56, 189, 248, 0.4)' : '#334155',
+                borderRadius: 999,
+                fontSize: '0.75rem',
+                fontWeight: 700,
+                textTransform: 'none',
+                py: 0.25,
+                px: 1.5,
+                height: '24px',
+                minWidth: 'auto',
+                lineHeight: 1,
+                transition: 'all 0.15s ease',
+                '&:hover': {
+                  backgroundColor: isSelectMode ? 'rgba(56, 189, 248, 0.25)' : '#334155',
+                  color: '#f8fafc',
+                  borderColor: isSelectMode ? '#38bdf8' : '#475569'
+                }
+              }}
+            >
+              {isSelectMode ? 'Selecting Songs' : 'Actions'}
+            </Button>
+
+            <Menu
+              anchorEl={actionsMenuAnchorEl}
+              open={isActionsMenuOpen}
+              onClose={handleCloseActionsMenu}
+              disableRestoreFocus
+              transformOrigin={{ horizontal: 'right', vertical: 'top' }}
+              anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
+              slotProps={{
+                paper: {
+                  sx: {
+                    mt: 0.75,
+                    backgroundColor: '#1e293b',
+                    color: '#f8fafc',
+                    borderRadius: 2.5,
+                    boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.6)',
+                    minWidth: 175,
+                    border: '1px solid #334155',
+                    p: 0.5
+                  }
+                }
+              }}
+            >
+              <MenuItem
+                onClick={() => {
+                  handleCloseActionsMenu();
+                  setIsSelectMode(prev => !prev);
+                }}
+                sx={{
+                  py: 1,
+                  px: 1.5,
+                  borderRadius: 1.5,
+                  fontSize: '0.8125rem',
+                  fontWeight: 600,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 1.25,
+                  color: isSelectMode ? '#38bdf8' : '#f8fafc',
+                  '&:hover': { backgroundColor: 'rgba(255, 255, 255, 0.08)' }
+                }}
+              >
+                {isSelectMode ? (
+                  <>
+                    <CheckCircleRoundedIcon sx={{ fontSize: 18, color: '#38bdf8' }} />
+                    <span>Exit Select Mode</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircleOutlineRoundedIcon sx={{ fontSize: 18, color: '#94a3b8' }} />
+                    <span>Select Songs</span>
+                  </>
+                )}
+              </MenuItem>
+              <MenuItem
+                onClick={() => {
+                  handleCloseActionsMenu();
+                  handleExportCSV();
+                }}
+                sx={{
+                  py: 1,
+                  px: 1.5,
+                  borderRadius: 1.5,
+                  fontSize: '0.8125rem',
+                  fontWeight: 600,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 1.25,
+                  color: '#f8fafc',
+                  '&:hover': { backgroundColor: 'rgba(255, 255, 255, 0.08)' }
+                }}
+              >
+                <FileDownloadRoundedIcon sx={{ fontSize: 18, color: '#94a3b8' }} />
+                <span>Export to CSV</span>
+              </MenuItem>
+            </Menu>
+
             {Math.ceil(sortedSongs.length / rowsPerPage) > 1 && (
               <Typography
                 variant="caption"
@@ -530,7 +704,10 @@ export default function HomePage() {
                   px: 1.25,
                   py: 0.25,
                   borderRadius: 999,
-                  border: '1px solid #334155'
+                  border: '1px solid #334155',
+                  height: '24px',
+                  display: 'inline-flex',
+                  alignItems: 'center'
                 }}
               >
                 Page {page + 1} of {Math.ceil(sortedSongs.length / rowsPerPage)}
@@ -687,6 +864,9 @@ export default function HomePage() {
               onClick={handleSongClick}
               highlightQuery={semanticResults ? '' : deferredSearchQuery}
               serialNumber={page * rowsPerPage + index + 1}
+              isSelectMode={isSelectMode}
+              isSelected={selectedSongNumbers.has(song.songNumber)}
+              onToggleSelect={handleToggleSelectSong}
             />
           ))}
 
@@ -813,6 +993,141 @@ export default function HomePage() {
           )}
         </Box>
       )}
+
+      {/* Floating Bottom Action Dock for Selected Songs */}
+      {(isSelectMode || selectedSongs.length > 0) && (
+        <Box
+          sx={{
+            position: 'fixed',
+            bottom: 24,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 1100,
+            width: 'auto',
+            maxWidth: '92vw'
+          }}
+        >
+          <Paper
+            elevation={8}
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: { xs: 1, sm: 1.75 },
+              py: 1,
+              px: { xs: 1.5, sm: 2.25 },
+              borderRadius: 999,
+              backgroundColor: 'rgba(15, 23, 42, 0.95)',
+              backdropFilter: 'blur(16px)',
+              border: '1px solid rgba(56, 189, 248, 0.4)',
+              boxShadow: '0 20px 40px -8px rgba(0, 0, 0, 0.7), 0 0 25px rgba(56, 189, 248, 0.2)'
+            }}
+          >
+            {/* Selected Count Indicator */}
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Box
+                sx={{
+                  width: 26,
+                  height: 26,
+                  borderRadius: 999,
+                  backgroundColor: selectedSongs.length > 0 ? '#0284c7' : '#334155',
+                  color: '#ffffff',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: '0.8rem',
+                  fontWeight: 800
+                }}
+              >
+                {selectedSongs.length}
+              </Box>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: '#f8fafc',
+                  fontWeight: 700,
+                  fontSize: '0.8125rem',
+                  display: { xs: 'none', sm: 'inline' }
+                }}
+              >
+                selected
+              </Typography>
+            </Box>
+
+            {/* View Selected Songs List Button */}
+            <Button
+              variant="contained"
+              size="small"
+              onClick={() => setIsSetlistModalOpen(true)}
+              startIcon={<PlaylistPlayRoundedIcon sx={{ fontSize: '18px !important' }} />}
+              sx={{
+                backgroundColor: '#2563eb',
+                color: '#ffffff',
+                fontWeight: 700,
+                fontSize: '0.8125rem',
+                borderRadius: 999,
+                textTransform: 'none',
+                px: { xs: 1.5, sm: 2 },
+                height: 34,
+                boxShadow: '0 4px 15px rgba(37, 99, 235, 0.35)',
+                '&:hover': {
+                  backgroundColor: '#1d4ed8'
+                }
+              }}
+            >
+              View Selected
+            </Button>
+
+            {/* Clear button */}
+            {selectedSongs.length > 0 && (
+              <Button
+                size="small"
+                onClick={handleClearSelectedSongs}
+                sx={{
+                  color: '#94a3b8',
+                  fontSize: '0.75rem',
+                  fontWeight: 700,
+                  textTransform: 'none',
+                  minWidth: 'auto',
+                  px: 1,
+                  '&:hover': { color: '#f87171' }
+                }}
+              >
+                Clear
+              </Button>
+            )}
+
+            {/* Exit Select Mode */}
+            {isSelectMode && (
+              <Button
+                size="small"
+                onClick={() => setIsSelectMode(false)}
+                sx={{
+                  color: '#38bdf8',
+                  fontSize: '0.75rem',
+                  fontWeight: 700,
+                  textTransform: 'none',
+                  minWidth: 'auto',
+                  px: 1,
+                  '&:hover': { color: '#7dd3fc' }
+                }}
+              >
+                Done
+              </Button>
+            )}
+          </Paper>
+        </Box>
+      )}
+
+      {/* Sunday Selected Songs / Setlist Modal */}
+      <SetlistModal
+        open={isSetlistModalOpen}
+        onClose={() => setIsSetlistModalOpen(false)}
+        selectedSongs={selectedSongs}
+        onReorder={handleReorderSelectedSongs}
+        onRemoveSong={handleRemoveSelectedSong}
+        onClearAll={handleClearSelectedSongs}
+        onSongClick={handleSongClick}
+      />
 
       <SongModal
         open={isModalOpen}

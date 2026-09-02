@@ -170,4 +170,64 @@ export function extractErrorMessage(error, defaultMsg = 'An unexpected error occ
   return defaultMsg;
 }
 
+/**
+ * Exports an array of song objects to a downloadable UTF-8 CSV file.
+ */
+export function exportSongsToCSV(songsToExport, filenamePrefix = 'CAG_Songbook') {
+  if (!songsToExport || songsToExport.length === 0) return false;
+
+  const headers = [
+    'Song Number',
+    'Title',
+    'Language',
+    'Category',
+    'Old Book Number',
+    'Date Last Sung',
+    'Tempo',
+    'Transpose',
+    'Style',
+    'Multipad'
+  ];
+
+  // Helper to safely quote and escape CSV values (handles quotes, commas)
+  const formatCell = (val) => {
+    if (val === undefined || val === null) return '""';
+    const str = String(val);
+    return `"${str.replace(/"/g, '""')}"`;
+  };
+
+  const csvRows = [];
+  csvRows.push(headers.map(h => `"${h}"`).join(','));
+
+  for (const song of songsToExport) {
+    const row = [
+      formatCell(song.songNumber),
+      formatCell(song.title),
+      formatCell(getLanguageDisplay(song.language)),
+      formatCell(getCategoryDisplay(song.category)),
+      formatCell(song.oldBookNumber || ''),
+      formatCell(song.dateLastSung || ''),
+      formatCell(song.tempo || ''),
+      formatCell(song.transpose || ''),
+      formatCell(song.style || ''),
+      formatCell(song.multipad || '')
+    ];
+    csvRows.push(row.join(','));
+  }
+
+  const csvString = csvRows.join('\r\n');
+  // \uFEFF Byte Order Mark ensures UTF-8 regional characters (Tamil, Telugu, Hindi, etc.) open properly in Excel
+  const blob = new Blob(['\uFEFF' + csvString], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  const dateSuffix = dayjs().format('YYYY-MM-DD');
+  link.download = `${filenamePrefix}_${dateSuffix}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+  return true;
+}
+
 
